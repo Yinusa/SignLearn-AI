@@ -22,7 +22,7 @@ import mediapipe as mp
 from mediapipe.tasks import python
 from mediapipe.tasks.python import vision
 
-# Streamlit WebRTC for Phone Browser Camera Streaming
+# Streamlit WebRTC for Real-Time Live Camera Streaming
 import av
 from streamlit_webrtc import webrtc_streamer, WebRtcMode, RTCConfiguration
 
@@ -39,22 +39,23 @@ SIGNLEARN_LOGO = os.path.join(ASSETS_DIR, "SignLearn logo.png")
 SIGNLEARN_ICON = os.path.join(ASSETS_DIR, "SignLearn icon.png")
 NCAIR_LOGO = os.path.join(ASSETS_DIR, "ncair_logo.png")
 
-# Comprehensive STUN + TURN Relay Configuration
+# Comprehensive STUN + TURN Relay Configuration for Real-Time Streaming Everywhere
 RTC_CONFIG = RTCConfiguration({
     "iceServers": [
-        {"urls": ["stun:stun.l.google.com:19302", "stun:stun1.l.google.com:19302", "stun:stun2.l.google.com:19302"]},
+        {"urls": [
+            "stun:stun.l.google.com:19302",
+            "stun:stun1.l.google.com:19302",
+            "stun:stun2.l.google.com:19302",
+            "stun:stun3.l.google.com:19302",
+            "stun:stun4.l.google.com:19302",
+            "stun:global.stun.twilio.com:3478"
+        ]},
         {
-            "urls": "turn:openrelay.metered.ca:80",
-            "username": "openrelayproject",
-            "credential": "openrelayproject",
-        },
-        {
-            "urls": "turn:openrelay.metered.ca:443",
-            "username": "openrelayproject",
-            "credential": "openrelayproject",
-        },
-        {
-            "urls": "turn:openrelay.metered.ca:443?transport=tcp",
+            "urls": [
+                "turn:openrelay.metered.ca:80",
+                "turn:openrelay.metered.ca:443",
+                "turn:openrelay.metered.ca:443?transport=tcp"
+            ],
             "username": "openrelayproject",
             "credential": "openrelayproject",
         },
@@ -246,37 +247,6 @@ def normalize_landmarks(raw):
     if scale < 1e-6: scale = 1e-6
     return (centered / scale).flatten()
 
-def analyze_captured_image(cv2_bgr, target_letter):
-    """Processes a single snapshot image, draws skeleton, and checks model prediction."""
-    h, w, _ = cv2_bgr.shape
-    frame_rgb = cv2.cvtColor(cv2_bgr, cv2.COLOR_BGR2RGB)
-    mp_image = mp.Image(image_format=mp.ImageFormat.SRGB, data=frame_rgb)
-    results = hand_detector.detect(mp_image)
-    
-    annotated = cv2_bgr.copy()
-    if results.hand_landmarks and len(results.hand_landmarks) > 0:
-        hand = results.hand_landmarks[0]
-        raw = np.array([[lm.x, lm.y, lm.z] for lm in hand], dtype=np.float32)
-        features = normalize_landmarks(raw)
-        x = torch.tensor(features, dtype=torch.float32).unsqueeze(0)
-        with torch.no_grad():
-            logits = pytorch_model(x)
-            probs = torch.softmax(logits, dim=1)[0]
-            pred_idx = logits.argmax(dim=1).item()
-            pred_letter = idx_to_label[pred_idx]
-            confidence = probs[pred_idx].item() * 100
-            
-        pixel_points = [(int(lm.x * w), int(lm.y * h)) for lm in hand]
-        for p in pixel_points:
-            cv2.circle(annotated, p, 6, (0, 255, 0), -1)
-        for p1, p2 in HAND_CONNECTIONS:
-            if p1 < len(pixel_points) and p2 < len(pixel_points):
-                cv2.line(annotated, pixel_points[p1], pixel_points[p2], (0, 220, 255), 2)
-                
-        is_match = (pred_letter == target_letter and confidence >= 50.0)
-        return is_match, pred_letter, confidence, annotated
-    return False, "No Hand Detected", 0.0, annotated
-
 # 4. SESSION STATE INITIALIZATION
 if "drills_data" not in st.session_state:
     try:
@@ -357,7 +327,7 @@ tab_alphabet, tab_words, tab_mastery, tab_guide = st.tabs([
 ])
 
 # ==============================================================================
-# WEBRTC PROCESSOR CLASS FOR PHONES & CLIENT BROWSERS
+# REAL-TIME LIVE WEBRTC PROCESSOR (60 FPS Hand Skeleton Overlay)
 # ==============================================================================
 class MobileASLProcessor:
     def __init__(self, target_letter="A"):
@@ -366,56 +336,59 @@ class MobileASLProcessor:
         self.hold_count = 0
         self.REQUIRED_HOLD = 14
         self.is_verified = False
-        self.last_pred = "None"
-        self.last_conf = 0.0
+        self.frame_count = 0
+        self.last_landmarks = None
 
     def recv(self, frame: av.VideoFrame) -> av.VideoFrame:
         img = frame.to_ndarray(format="bgr24")
         img = cv2.flip(img, 1)
         h, w, _ = img.shape
+        self.frame_count += 1
 
-        frame_rgb = cv2.cvtColor(img, cv2.COLOR_BGR2RGB)
-        mp_image = mp.Image(image_format=mp.ImageFormat.SRGB, data=frame_rgb)
-        results = hand_detector.detect(mp_image)
+        if self.frame_count % 2 == 0:
+            frame_rgb = cv2.cvtColor(img, cv2.COLOR_BGR2RGB)
+            mp_image = mp.Image(image_format=mp.ImageFormat.SRGB, data=frame_rgb)
+            results = hand_detector.detect(mp_image)
 
-        if results.hand_landmarks and len(results.hand_landmarks) > 0:
-            hand = results.hand_landmarks[0]
-            raw = np.array([[lm.x, lm.y, lm.z] for lm in hand], dtype=np.float32)
-            features = normalize_landmarks(raw)
-            x = torch.tensor(features, dtype=torch.float32).unsqueeze(0)
+            if results.hand_landmarks and len(results.hand_landmarks) > 0:
+                hand = results.hand_landmarks[0]
+                self.last_landmarks = hand
+                raw = np.array([[lm.x, lm.y, lm.z] for lm in hand], dtype=np.float32)
+                features = normalize_landmarks(raw)
+                x = torch.tensor(features, dtype=torch.float32).unsqueeze(0)
 
-            with torch.no_grad():
-                logits = pytorch_model(x)
-                probs = torch.softmax(logits, dim=1)[0]
-                pred_idx = logits.argmax(dim=1).item()
-                pred_letter = idx_to_label[pred_idx]
-                confidence = probs[pred_idx].item() * 100
+                with torch.no_grad():
+                    logits = pytorch_model(x)
+                    probs = torch.softmax(logits, dim=1)[0]
+                    pred_idx = logits.argmax(dim=1).item()
+                    pred_letter = idx_to_label[pred_idx]
+                    confidence = probs[pred_idx].item() * 100
 
-            self.prediction_buffer.append(pred_letter)
-            most_common = Counter(self.prediction_buffer).most_common(1)[0][0]
-            self.last_pred = most_common
-            self.last_conf = confidence
+                self.prediction_buffer.append(pred_letter)
+                most_common = Counter(self.prediction_buffer).most_common(1)[0][0]
 
-            # Draw green landmarks
-            pixel_points = [(int(lm.x * w), int(lm.y * h)) for lm in hand]
+                if most_common == self.target_letter and confidence >= 60:
+                    self.hold_count += 1
+                    pct = min(100, int((self.hold_count / self.REQUIRED_HOLD) * 100))
+                    cv2.putText(img, f"VERIFYING [{self.target_letter}]: {pct}%", (30, 60), cv2.FONT_HERSHEY_SIMPLEX, 1.0, (0, 255, 0), 3)
+                    if self.hold_count >= self.REQUIRED_HOLD:
+                        self.is_verified = True
+                else:
+                    self.hold_count = 0
+                    cv2.putText(img, f"Sign: {most_common} ({confidence:.0f}%) | Target: {self.target_letter}", (30, 60), cv2.FONT_HERSHEY_SIMPLEX, 0.8, (0, 165, 255), 2)
+            else:
+                self.last_landmarks = None
+                self.hold_count = 0
+                cv2.putText(img, f"Target: {self.target_letter} - Show Hand", (30, 60), cv2.FONT_HERSHEY_SIMPLEX, 0.8, (255, 255, 255), 2)
+
+        # Draw persistent green joint points and cyan bones
+        if self.last_landmarks is not None:
+            pixel_points = [(int(lm.x * w), int(lm.y * h)) for lm in self.last_landmarks]
             for p in pixel_points:
-                cv2.circle(img, p, 6, (0, 255, 0), -1)
+                cv2.circle(img, p, 5, (0, 255, 0), -1)
             for p1, p2 in HAND_CONNECTIONS:
                 if p1 < len(pixel_points) and p2 < len(pixel_points):
                     cv2.line(img, pixel_points[p1], pixel_points[p2], (0, 220, 255), 2)
-
-            if most_common == self.target_letter and confidence >= 60:
-                self.hold_count += 1
-                pct = min(100, int((self.hold_count / self.REQUIRED_HOLD) * 100))
-                cv2.putText(img, f"VERIFYING [{self.target_letter}]: {pct}%", (30, 60), cv2.FONT_HERSHEY_SIMPLEX, 1.0, (0, 255, 0), 3)
-                if self.hold_count >= self.REQUIRED_HOLD:
-                    self.is_verified = True
-            else:
-                self.hold_count = 0
-                cv2.putText(img, f"Sign: {most_common} ({confidence:.0f}%) | Target: {self.target_letter}", (30, 60), cv2.FONT_HERSHEY_SIMPLEX, 0.8, (0, 165, 255), 2)
-        else:
-            self.hold_count = 0
-            cv2.putText(img, f"Target: {self.target_letter} - Show Hand", (30, 60), cv2.FONT_HERSHEY_SIMPLEX, 0.8, (255, 255, 255), 2)
 
         return av.VideoFrame.from_ndarray(img, format="bgr24")
 
@@ -479,45 +452,16 @@ with tab_alphabet:
                 st.rerun()
 
         with col_live:
-            st.markdown("### 👁️ Camera Vision Sensor")
+            st.markdown("### 👁️ Real-Time Live Vision Camera")
             cam_mode = st.radio(
-                "Select Camera Mode:",
-                ["📸 Instant Photo AI Scanner (Works on ALL Phones & Cloud)", "🎥 Live Video Streamer (WebRTC)", "💻 Local PC Hardware Webcam"],
+                "Select Live Video Source:",
+                ["📱 Live Browser / Phone Camera (WebRTC)", "💻 Local PC Hardware Webcam"],
+                horizontal=True,
                 key="cam_mode_tab1"
             )
             
-            if "Instant Photo" in cam_mode:
-                st.caption("📱 Snap a photo using your phone or laptop camera for instant AI verification!")
-                cam_snap = st.camera_input(f"Take a photo showing sign '{letter}'", key=f"snap_tab1_{letter}")
-                if cam_snap is not None:
-                    bytes_data = cam_snap.getvalue()
-                    img_np = cv2.imdecode(np.frombuffer(bytes_data, np.uint8), cv2.IMREAD_COLOR)
-                    is_match, pred_char, conf, annotated = analyze_captured_image(img_np, letter)
-                    
-                    st.image(cv2.cvtColor(annotated, cv2.COLOR_BGR2RGB), caption="🤖 AI Skeleton Tracking Overlay", use_container_width=True)
-                    
-                    if is_match:
-                        st.success(f"🎉 SUCCESS! Correct Sign [{letter}] Detected! ({conf:.1f}% Confidence)", icon="🎯")
-                        st.session_state.total_xp += active_drill['xp']
-                        st.session_state.drill_history.append({
-                            "type": "alphabet",
-                            "item": f"Letter {letter}",
-                            "target": letter,
-                            "signed": pred_char,
-                            "status": "Mastered",
-                            "xp": active_drill["xp"]
-                        })
-                        st.toast(f"🌟 Mastered '{letter}'! (+{active_drill['xp']} XP)", icon="🎉")
-                        time.sleep(1.0)
-                        st.session_state.current_alphabet_idx += 1
-                        if st.session_state.current_alphabet_idx >= total_alphabets:
-                            st.session_state.alphabet_completed = True
-                        st.rerun()
-                    else:
-                        st.error(f"❌ AI Detected: **{pred_char}** ({conf:.1f}%) | Target: **{letter}**\n\nCheck the finger posture tip on the left and try again!", icon="🖐️")
-
-            elif "Live Video" in cam_mode:
-                st.caption("🎥 Live streaming camera via WebRTC")
+            if "Browser" in cam_mode:
+                st.caption("🎥 Live continuous video stream from your device camera!")
                 webrtc_ctx = webrtc_streamer(
                     key=f"webrtc_tab1_{letter}",
                     mode=WebRtcMode.SENDRECV,
@@ -708,47 +652,16 @@ with tab_words:
                 st.rerun()
 
         with col_w_right:
-            st.markdown("### 👁️ Camera Fingerspelling Tracker")
+            st.markdown("### 👁️ Real-Time Fingerspelling Tracker")
             cam_mode_w = st.radio(
-                "Select Camera Mode:",
-                ["📸 Instant Photo AI Scanner (Works on ALL Phones & Cloud)", "🎥 Live Video Streamer (WebRTC)", "💻 Local PC Hardware Webcam"],
+                "Select Live Video Source:",
+                ["📱 Live Browser / Phone Camera (WebRTC)", "💻 Local PC Hardware Webcam"],
+                horizontal=True,
                 key="cam_mode_tab2"
             )
             
-            if "Instant Photo" in cam_mode_w:
-                st.caption("📱 Snap a photo using your phone or laptop camera to verify this letter!")
-                cam_snap_w = st.camera_input(f"Take a photo signing letter '{target_char}'", key=f"snap_tab2_{target_char}")
-                if cam_snap_w is not None:
-                    bytes_data_w = cam_snap_w.getvalue()
-                    img_np_w = cv2.imdecode(np.frombuffer(bytes_data_w, np.uint8), cv2.IMREAD_COLOR)
-                    is_match_w, pred_char_w, conf_w, annotated_w = analyze_captured_image(img_np_w, target_char)
-                    
-                    st.image(cv2.cvtColor(annotated_w, cv2.COLOR_BGR2RGB), caption="🤖 AI Skeleton Tracking Overlay", use_container_width=True)
-                    
-                    if is_match_w:
-                        st.success(f"🎯 Letter [{target_char}] Verified! ({conf_w:.1f}% Confidence)", icon="🎉")
-                        st.session_state.word_letter_step += 1
-                        if st.session_state.word_letter_step >= len(letters_seq):
-                            st.session_state.total_xp += active_word["xp"]
-                            st.session_state.drill_history.append({
-                                "type": "word",
-                                "item": f"Spelled '{target_word_str}'",
-                                "target": target_word_str,
-                                "signed": target_word_str,
-                                "status": "Mastered",
-                                "xp": active_word["xp"]
-                            })
-                            st.session_state.word_letter_step = 0
-                            st.session_state.current_word_idx += 1
-                            if st.session_state.current_word_idx >= total_words:
-                                st.session_state.word_completed = True
-                        time.sleep(1.0)
-                        st.rerun()
-                    else:
-                        st.error(f"❌ AI Detected: **{pred_char_w}** ({conf_w:.1f}%) | Target: **{target_char}**\n\nTry forming the sign again!", icon="🖐️")
-
-            elif "Live Video" in cam_mode_w:
-                st.caption("🎥 Live streaming camera via WebRTC")
+            if "Browser" in cam_mode_w:
+                st.caption("🎥 Live continuous video stream from your device camera!")
                 webrtc_ctx_w = webrtc_streamer(
                     key=f"webrtc_tab2_{target_char}",
                     mode=WebRtcMode.SENDRECV,
