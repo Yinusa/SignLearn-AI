@@ -26,18 +26,19 @@ from mediapipe.tasks.python import vision
 import av
 from streamlit_webrtc import webrtc_streamer, WebRtcMode, RTCConfiguration
 
-# Resolve local paths
-ASSETS_DIR = "assets" if os.path.exists("assets") else "asl_project/assets"
-DRILLS_FILE = "learning_drills.json" if os.path.exists("learning_drills.json") else "asl_project/learning_drills.json"
-MODEL_FILE = "mlp_model_final.pth" if os.path.exists("mlp_model_final.pth") else "asl_project/mlp_model_final.pth"
-LABEL_FILE = "label_map.json" if os.path.exists("label_map.json") else "asl_project/label_map.json"
-TASK_FILE = "hand_landmarker.task" if os.path.exists("hand_landmarker.task") else "asl_project/hand_landmarker.task"
-
+# Robust base directory resolution for cloud & local execution
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+ASSETS_DIR = os.path.join(BASE_DIR, "assets")
+DRILLS_FILE = os.path.join(BASE_DIR, "learning_drills.json")
+MODEL_FILE = os.path.join(BASE_DIR, "mlp_model_final.pth")
+LABEL_FILE = os.path.join(BASE_DIR, "label_map.json")
+TASK_FILE = os.path.join(BASE_DIR, "hand_landmarker.task")
 
 # Brand Asset Paths
 SIGNLEARN_LOGO = os.path.join(ASSETS_DIR, "SignLearn logo.png")
 SIGNLEARN_ICON = os.path.join(ASSETS_DIR, "SignLearn icon.png")
 NCAIR_LOGO = os.path.join(ASSETS_DIR, "ncair_logo.png")
+
 
 # Free Google STUN Servers for Mobile WebRTC
 RTC_CONFIG = RTCConfiguration(
