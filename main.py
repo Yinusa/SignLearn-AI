@@ -40,10 +40,28 @@ SIGNLEARN_ICON = os.path.join(ASSETS_DIR, "SignLearn icon.png")
 NCAIR_LOGO = os.path.join(ASSETS_DIR, "ncair_logo.png")
 
 
-# Free Google STUN Servers for Mobile WebRTC
-RTC_CONFIG = RTCConfiguration(
-    {"iceServers": [{"urls": ["stun:stun.l.google.com:19302", "stun:stun1.l.google.com:19302"]}]}
-)
+# Comprehensive STUN + TURN Relay Configuration (Works on Mobile LTE/5G and strict firewalls)
+RTC_CONFIG = RTCConfiguration({
+    "iceServers": [
+        {"urls": ["stun:stun.l.google.com:19302", "stun:stun1.l.google.com:19302", "stun:stun2.l.google.com:19302"]},
+        {
+            "urls": "turn:openrelay.metered.ca:80",
+            "username": "openrelayproject",
+            "credential": "openrelayproject",
+        },
+        {
+            "urls": "turn:openrelay.metered.ca:443",
+            "username": "openrelayproject",
+            "credential": "openrelayproject",
+        },
+        {
+            "urls": "turn:openrelay.metered.ca:443?transport=tcp",
+            "username": "openrelayproject",
+            "credential": "openrelayproject",
+        },
+    ]
+})
+
 
 # Helper to find colleague's hand photo dynamically
 def get_letter_image_path(letter):
