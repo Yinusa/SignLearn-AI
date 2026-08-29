@@ -252,12 +252,13 @@ if "word_completed" not in st.session_state:
 col_logo, col_desc = st.columns([4, 6], vertical_alignment="center")
 with col_logo:
     if os.path.exists(SIGNLEARN_LOGO):
-        st.image(SIGNLEARN_LOGO, width=280)
+        st.image(SIGNLEARN_LOGO, width=340)
     else:
         st.title("🤟 SignLearn AI")
 with col_desc:
     st.markdown("### Interactive ASL Literacy & Skill Assessment")
     st.caption("Real-Time Computer Vision & Deep Learning Digital Tutor (Duolingo for ASL)")
+
 
 st.markdown("<hr style='border: 1px solid rgba(255,255,255,0.08); margin-top: 5px; margin-bottom: 20px;'>", unsafe_allow_html=True)
 
@@ -396,8 +397,8 @@ def render_live_camera_html(target_letter, module_type="alphabet"):
             <canvas id="canvas" width="640" height="480"></canvas>
             <div id="hud">
                 <div class="badge" style="color: #fe3004;">Target: {target_letter}</div>
-                <div class="badge" id="fps-badge">⚡ 60 FPS</div>
             </div>
+
             <div id="status-bar">👋 Show your hand to begin tracking</div>
             <div id="success-banner">
                 <div>🎉 SIGN [{target_letter}] MASTERED!</div>
@@ -664,11 +665,11 @@ with tab_alphabet:
                 st.rerun()
 
         with col_live:
-            st.markdown("### 👁️ Real-Time 60 FPS AI Camera")
-            st.caption("⚡ Direct in-browser AI vision with 21-joint skeleton tracking — zero server delay!")
+            st.markdown("### 👁️ Live AI Vision Camera")
             
-            # Embed High-Performance Client-Side 60 FPS Streamer
+            # Embed High-Performance Client-Side Streamer
             components.html(render_live_camera_html(letter, module_type="alphabet"), height=420)
+
     else:
         st.balloons()
         st.success("🎉 CONGRATULATIONS! You have completed all 24 Alphabet Mastery Drills (A to Y)!", icon="🌟")
@@ -752,11 +753,11 @@ with tab_words:
                 st.rerun()
 
         with col_w_right:
-            st.markdown("### 👁️ Real-Time Fingerspelling Tracker")
-            st.caption("⚡ Direct in-browser AI vision with 21-joint skeleton tracking — zero server delay!")
+            st.markdown("### 👁️ Live ASL Fingerspelling Tracker")
             
-            # Embed High-Performance Client-Side 60 FPS Streamer for Word Tracking
+            # Embed High-Performance Client-Side Streamer for Word Tracking
             components.html(render_live_camera_html(target_char, module_type="word"), height=420)
+
     else:
         st.balloons()
         st.success("🎉 ALL WORD SPELLING CHALLENGES COMPLETED!", icon="🏆")
